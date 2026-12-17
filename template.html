@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Healthcare AI | Model review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f3;color:#152f3c;font:16px/1.55 system-ui}
+main,header div{max-width:1050px;margin:auto;padding:25px}header{background:#103442;color:#fff}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-1.5px}
+small{color:#8de1cc;font-weight:700;letter-spacing:2px}section{background:white;border:1px solid #dfe7e3;border-radius:14px;margin:0 0 22px;padding:24px;overflow:auto;break-inside:avoid}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:18px 0}
+.grid div{background:#eaf5f1;padding:16px;border-radius:10px}b{display:block;color:#006957;font-size:26px}
+select,button{font:inherit;padding:7px;border:1px solid #9cb3ac;border-radius:7px;background:white;color:#103442;margin:5px}button{cursor:pointer}table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}td,th{text-align:right;padding:8px;border-bottom:1px solid #dce5e6}td:first-child,th:first-child{text-align:left}th{background:#eef3f3}input{accent-color:#006957;vertical-align:middle}progress{accent-color:#00765a;width:100%}a{color:#006957}nav{margin-bottom:20px;display:flex;gap:16px;flex-wrap:wrap}
+@media print{body{background:white}nav,button{display:none}header{color:#103442;background:white}section{break-inside:auto}}
+</style>
+<header><div><small>MODEL REVIEW &nbsp; / &nbsp; OFFLINE RESEARCH</small><h1>When should a model defer?</h1>
+<p>Two public benchmarks · Simulated input failures · No clinical use</p></div></header>
+<main><nav><a href="#outage">Missing data</a><a href="#groups">Group differences</a><a href="#threshold">Classification</a><a href="#why">Explanations</a><a href="#decision">Decision</a></nav>
+<noscript>Enable JavaScript to explore the results or use Review.pdf.</noscript>
+<section id="outage"><h2>01 &nbsp; What happens when lab data disappear?</h2>
+<p>Diabetes progression · 111 held-out records. Mean absolute error (MAE) is measured in score points. Lower is better.</p>
+<div id="stress"></div>
+<h3>Simulate a partial serum outage</h3>
+<label>Missing records <select id="pct"><option>10%</option><option selected>25%</option><option>50%</option></select></label>
+<label>Outage pattern <select id="pattern"><option>Random</option><option>Age 50+ first</option></select></label>
+<div id="work" aria-live="polite"></div>
+<p>The review rule withholds incomplete cases. Predictions on the same retained records are unchanged. Review outcomes and delays are unknown. The age pattern is imposed for stress testing.</p></section>
+<section id="groups"><h2>02 &nbsp; Do errors differ across groups?</h2><div id="disparity"></div>
+<p>Intervals reflect resampling of a single test split. The sex-code error gap changes direction across splits. Small groups cannot establish equal performance. Age 50 is illustrative.</p></section>
+<section id="threshold"><h2>03 &nbsp; How does the decision threshold change errors?</h2>
+<p>Wisconsin diagnostic benchmark · 143 held-out samples. Malignant is positive. Thresholds are exploratory.</p>
+<label>Model <select id="model"></select></label><label>Threshold <input id="cut" type="range" min="0" max="18" value="9"><output id="value"></output></label>
+<div id="counts" aria-live="polite"></div>
+<h3>Model comparison</h3><div id="models"></div>
+<p>AP summarises precision versus recall. Lower Brier scores indicate smaller squared probability errors. Noise adds independent Gaussian perturbations with standard deviation 0.25 in standardised units.</p>
+<details><summary>Probability calibration for selected model</summary><div id="cal"></div></details></section>
+<section id="why"><h2>04 &nbsp; What influences the progression score?</h2><div id="importance"></div>
+<p>Mean absolute interventional SHAP values for the linear model, measured in outcome points against the training background. Correlated inputs can share information. These contributions do not show causation.</p></section>
+<section id="decision"><h2>05 &nbsp; Decision and next evidence</h2>
+<p><strong>Keep both models offline.</strong> Before any new use, agree on acceptable errors and review capacity, verify data provenance and evaluate an independent cohort. No patient benefit or regulatory status has been established.</p>
+<button onclick="window.print()">Print or save current view</button> <button id="export">Download evidence JSON</button></section></main>
+<script>
+const data=/*DATA*/;
+const d=data.diabetes,c=data.classification, el=id=>document.getElementById(id), f=x=>x.toFixed(2), pct=x=>(100*x).toFixed(1)+'%';
+const table=(heads,rows)=>'<table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const cards=items=>'<div class="grid">'+items.map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')+'</div>';
+el('stress').innerHTML=table(['Inputs','MAE','95% bootstrap CI','90% interval coverage'],Object.entries({'Complete':d.clean,...d.stress}).map(([k,v])=>[k,f(v.mae),v.ci95.map(f).join(' – '),pct(v.coverage)]));
+el('disparity').innerHTML=table(['Group','Count','MAE','95% CI','Coverage'],Object.entries({...d.groups,...d.intersections}).map(([k,v])=>[k,v.n,f(v.mae),v.ci95.map(f).join(' – '),pct(v.coverage)]));
+el('importance').innerHTML=table(['Feature','Contribution','Magnitude'],Object.entries(d.explanation.mean_abs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,f(v),'<progress aria-label="'+k+'" max="35" value="'+v+'"></progress>']));
+el('model').innerHTML=Object.keys(c).map(k=>'<option>'+k+'</option>').join('');
+function update(){
+ const r=d.review.find(v=>v.pattern===el('pattern').value&&v.pct===parseInt(el('pct').value));
+ el('work').innerHTML=cards([['Sent for review',r.reviewed],['Scored',r.scored],['MAE if all imputed',f(r.mae_all)],['MAE retained only',f(r.mae_retained)]])+table(['Group','Review rate'],Object.entries(r.rates).map(([k,v])=>[k,pct(v)]));
+ const m=c[el('model').value],i=+el('cut').value,t=m.thresholds[i];
+ el('value').textContent=f(t.threshold);
+ el('counts').innerHTML=cards([['Missed positives',t.fn],['False alarms',t.fp],['True positives',t.tp],['True negatives',t.tn]])+table(['Accuracy','Sensitivity','Specificity','Precision','F1','Miss rate'],[[t.accuracy,t.sensitivity,t.specificity,t.precision,t.f1,t.fnr].map(pct)]);
+ el('models').innerHTML=table(['Model','ROC AUC','AP','Brier','Misses at 0.50','Noisy misses at 0.50'],Object.entries(c).map(([n,v])=>[n,...[v.roc_auc,v.average_precision,v.brier].map(x=>x.toFixed(3)),v.thresholds[9].fn,v.noise.fn]));
+ el('cal').innerHTML=table(['Probability bin','Count','Mean prediction','Observed positive'],m.calibration.map(v=>[v.bin*20+'–'+(v.bin+1)*20+'%',v.n,pct(v.predicted),pct(v.observed)]));
+}
+['model','cut','pct','pattern'].forEach(k=>el(k).oninput=update); update();
+el('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+</script></html>

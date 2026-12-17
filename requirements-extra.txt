@@ -1,0 +1,4 @@
+-r requirements.txt
+torch>=2.6
+xgboost>=2.1
+fairlearn>=0.12

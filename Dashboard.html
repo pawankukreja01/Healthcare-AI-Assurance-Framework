@@ -1,0 +1,2106 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Healthcare AI | Model review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f3;color:#152f3c;font:16px/1.55 system-ui}
+main,header div{max-width:1050px;margin:auto;padding:25px}header{background:#103442;color:#fff}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-1.5px}
+small{color:#8de1cc;font-weight:700;letter-spacing:2px}section{background:white;border:1px solid #dfe7e3;border-radius:14px;margin:0 0 22px;padding:24px;overflow:auto;break-inside:avoid}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:18px 0}
+.grid div{background:#eaf5f1;padding:16px;border-radius:10px}b{display:block;color:#006957;font-size:26px}
+select,button{font:inherit;padding:7px;border:1px solid #9cb3ac;border-radius:7px;background:white;color:#103442;margin:5px}button{cursor:pointer}table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}td,th{text-align:right;padding:8px;border-bottom:1px solid #dce5e6}td:first-child,th:first-child{text-align:left}th{background:#eef3f3}input{accent-color:#006957;vertical-align:middle}progress{accent-color:#00765a;width:100%}a{color:#006957}nav{margin-bottom:20px;display:flex;gap:16px;flex-wrap:wrap}
+@media print{body{background:white}nav,button{display:none}header{color:#103442;background:white}section{break-inside:auto}}
+</style>
+<header><div><small>MODEL REVIEW &nbsp; / &nbsp; OFFLINE RESEARCH</small><h1>When should a model defer?</h1>
+<p>Two public benchmarks · Simulated input failures · No clinical use</p></div></header>
+<main><nav><a href="#outage">Missing data</a><a href="#groups">Group differences</a><a href="#threshold">Classification</a><a href="#why">Explanations</a><a href="#decision">Decision</a></nav>
+<noscript>Enable JavaScript to explore the results or use Review.pdf.</noscript>
+<section id="outage"><h2>01 &nbsp; What happens when lab data disappear?</h2>
+<p>Diabetes progression · 111 held-out records. Mean absolute error (MAE) is measured in score points. Lower is better.</p>
+<div id="stress"></div>
+<h3>Simulate a partial serum outage</h3>
+<label>Missing records <select id="pct"><option>10%</option><option selected>25%</option><option>50%</option></select></label>
+<label>Outage pattern <select id="pattern"><option>Random</option><option>Age 50+ first</option></select></label>
+<div id="work" aria-live="polite"></div>
+<p>The review rule withholds incomplete cases. Predictions on the same retained records are unchanged. Review outcomes and delays are unknown. The age pattern is imposed for stress testing.</p></section>
+<section id="groups"><h2>02 &nbsp; Do errors differ across groups?</h2><div id="disparity"></div>
+<p>Intervals reflect resampling of a single test split. The sex-code error gap changes direction across splits. Small groups cannot establish equal performance. Age 50 is illustrative.</p></section>
+<section id="threshold"><h2>03 &nbsp; How does the decision threshold change errors?</h2>
+<p>Wisconsin diagnostic benchmark · 143 held-out samples. Malignant is positive. Thresholds are exploratory.</p>
+<label>Model <select id="model"></select></label><label>Threshold <input id="cut" type="range" min="0" max="18" value="9"><output id="value"></output></label>
+<div id="counts" aria-live="polite"></div>
+<h3>Model comparison</h3><div id="models"></div>
+<p>AP summarises precision versus recall. Lower Brier scores indicate smaller squared probability errors. Noise adds independent Gaussian perturbations with standard deviation 0.25 in standardised units.</p>
+<details><summary>Probability calibration for selected model</summary><div id="cal"></div></details></section>
+<section id="why"><h2>04 &nbsp; What influences the progression score?</h2><div id="importance"></div>
+<p>Mean absolute interventional SHAP values for the linear model, measured in outcome points against the training background. Correlated inputs can share information. These contributions do not show causation.</p></section>
+<section id="decision"><h2>05 &nbsp; Decision and next evidence</h2>
+<p><strong>Keep both models offline.</strong> Before any new use, agree on acceptable errors and review capacity, verify data provenance and evaluate an independent cohort. No patient benefit or regulatory status has been established.</p>
+<button onclick="window.print()">Print or save current view</button> <button id="export">Download evidence JSON</button></section></main>
+<script>
+const data={
+  "diabetes": {
+    "seed": 42,
+    "sizes": [
+      248,
+      83,
+      111
+    ],
+    "baseline_mae": 63.95495495495496,
+    "clean": {
+      "n": 111,
+      "mae": 42.773640888034784,
+      "ci95": [
+        36.90359608339,
+        49.062485091641896
+      ],
+      "covered": 104,
+      "coverage": 0.9369369369369369
+    },
+    "improvement_ci95": [
+      13.243684051811353,
+      28.87918420686438
+    ],
+    "half_width": 100.94936814449841,
+    "groups": {
+      "sex code 1": {
+        "n": 60,
+        "mae": 44.161244671014366,
+        "ci95": [
+          35.1770600596151,
+          53.47904691413959
+        ],
+        "covered": 54,
+        "coverage": 0.9
+      },
+      "sex code 2": {
+        "n": 51,
+        "mae": 41.14116584923529,
+        "ci95": [
+          33.627276758586035,
+          48.978744661811184
+        ],
+        "covered": 50,
+        "coverage": 0.9803921568627451
+      },
+      "age under 50": {
+        "n": 58,
+        "mae": 41.23979447680387,
+        "ci95": [
+          32.64759092530064,
+          50.31039087099886
+        ],
+        "covered": 54,
+        "coverage": 0.9310344827586207
+      },
+      "age 50+": {
+        "n": 53,
+        "mae": 44.45218979089126,
+        "ci95": [
+          36.643922102381005,
+          53.28808129577119
+        ],
+        "covered": 50,
+        "coverage": 0.9433962264150944
+      }
+    },
+    "sex_gap_1_minus_2": {
+      "difference": 3.020078821779073,
+      "ci95": [
+        -8.914876512106014,
+        15.091029389525909
+      ]
+    },
+    "stress": {
+      "BMI unavailable": {
+        "n": 111,
+        "mae": 48.41812479826158,
+        "ci95": [
+          42.48554794699073,
+          54.69071463918097
+        ],
+        "covered": 98,
+        "coverage": 0.8828828828828829,
+        "delta_mae": 5.644483910226787,
+        "delta_ci95": [
+          1.4635165367977832,
+          9.617759980233348
+        ]
+      },
+      "Serum panel unavailable": {
+        "n": 111,
+        "mae": 49.32488091669465,
+        "ci95": [
+          42.92925993646597,
+          55.914110983224106
+        ],
+        "covered": 98,
+        "coverage": 0.8828828828828829,
+        "delta_mae": 6.551240028659844,
+        "delta_ci95": [
+          1.4952868029712012,
+          11.211705788402833
+        ]
+      },
+      "Blood pressure unavailable": {
+        "n": 111,
+        "mae": 42.39009391606026,
+        "ci95": [
+          36.51603964594393,
+          48.53133691085863
+        ],
+        "covered": 106,
+        "coverage": 0.954954954954955,
+        "delta_mae": -0.3835469719745251,
+        "delta_ci95": [
+          -2.8094508639330353,
+          1.9919724177986438
+        ]
+      }
+    },
+    "explanation": {
+      "expected": 153.41532258064515,
+      "mean_abs": {
+        "age": 1.4877572384287798,
+        "bmi": 23.767314798595816,
+        "bp": 12.104651565189682,
+        "s1": 31.517698298191803,
+        "s2": 18.639714805253114,
+        "s3": 10.536165957371834,
+        "s4": 13.71697730035663,
+        "s5": 27.48702296045248,
+        "s6": 0.4639040295297681
+      },
+      "reconstruction_error": 5.684341886080802e-14
+    },
+    "intersections": {
+      "code 1, age under 50": {
+        "n": 36,
+        "mae": 42.926488778078856,
+        "ci95": [
+          31.737300305821407,
+          55.58221051778033
+        ],
+        "covered": 32,
+        "coverage": 0.8888888888888888
+      },
+      "code 1, age 50+": {
+        "n": 24,
+        "mae": 46.013378510417624,
+        "ci95": [
+          32.57697427536275,
+          60.1564005495805
+        ],
+        "covered": 22,
+        "coverage": 0.9166666666666666
+      },
+      "code 2, age under 50": {
+        "n": 22,
+        "mae": 38.479749256535726,
+        "ci95": [
+          27.24458773017281,
+          51.12119632750787
+        ],
+        "covered": 22,
+        "coverage": 1.0
+      },
+      "code 2, age 50+": {
+        "n": 29,
+        "mae": 43.160171540248754,
+        "ci95": [
+          33.13860639179763,
+          53.461159058681034
+        ],
+        "covered": 28,
+        "coverage": 0.9655172413793104
+      }
+    },
+    "review": [
+      {
+        "pattern": "Random",
+        "pct": 10,
+        "reviewed": 11,
+        "scored": 100,
+        "mae_all": 42.33161646142538,
+        "mae_retained": 41.93339308380164,
+        "same_rows_delta": 0.0,
+        "affected_delta": -4.460428304876841,
+        "rates": {
+          "sex code 1": 0.1,
+          "sex code 2": 0.09803921568627451,
+          "age under 50": 0.15517241379310345,
+          "age 50+": 0.03773584905660377
+        }
+      },
+      {
+        "pattern": "Random",
+        "pct": 25,
+        "reviewed": 28,
+        "scored": 83,
+        "mae_all": 43.36493699238133,
+        "mae_retained": 42.43533312092809,
+        "same_rows_delta": 0.0,
+        "affected_delta": 2.3440666993738004,
+        "rates": {
+          "sex code 1": 0.26666666666666666,
+          "sex code 2": 0.23529411764705882,
+          "age under 50": 0.27586206896551724,
+          "age 50+": 0.22641509433962265
+        }
+      },
+      {
+        "pattern": "Random",
+        "pct": 50,
+        "reviewed": 56,
+        "scored": 55,
+        "mae_all": 47.28231642506124,
+        "mae_retained": 46.27447963887364,
+        "same_rows_delta": 0.0,
+        "affected_delta": 8.936839010891703,
+        "rates": {
+          "sex code 1": 0.48333333333333334,
+          "sex code 2": 0.5294117647058824,
+          "age under 50": 0.46551724137931033,
+          "age 50+": 0.5471698113207547
+        }
+      },
+      {
+        "pattern": "Age 50+ first",
+        "pct": 10,
+        "reviewed": 11,
+        "scored": 100,
+        "mae_all": 42.96590741088278,
+        "mae_retained": 42.47099720706,
+        "same_rows_delta": 0.0,
+        "affected_delta": 1.9401440032842472,
+        "rates": {
+          "sex code 1": 0.06666666666666667,
+          "sex code 2": 0.13725490196078433,
+          "age under 50": 0.0,
+          "age 50+": 0.20754716981132076
+        }
+      },
+      {
+        "pattern": "Age 50+ first",
+        "pct": 25,
+        "reviewed": 28,
+        "scored": 83,
+        "mae_all": 45.41275511782447,
+        "mae_retained": 43.76589477273808,
+        "same_rows_delta": 0.0,
+        "affected_delta": 10.462202839523377,
+        "rates": {
+          "sex code 1": 0.18333333333333332,
+          "sex code 2": 0.3333333333333333,
+          "age under 50": 0.0,
+          "age 50+": 0.5283018867924528
+        }
+      },
+      {
+        "pattern": "Age 50+ first",
+        "pct": 50,
+        "reviewed": 56,
+        "scored": 55,
+        "mae_all": 47.61135295338673,
+        "mae_retained": 41.11774546204944,
+        "same_rows_delta": 0.0,
+        "affected_delta": 9.589036415251169,
+        "rates": {
+          "sex code 1": 0.4166666666666667,
+          "sex code 2": 0.6078431372549019,
+          "age under 50": 0.05172413793103448,
+          "age 50+": 1.0
+        }
+      }
+    ]
+  },
+  "classification": {
+    "Logistic regression": {
+      "roc_auc": 0.9962264150943396,
+      "average_precision": 0.9942992040793095,
+      "brier": 0.02244056563937386,
+      "calibration": [
+        {
+          "bin": 0,
+          "n": 89,
+          "predicted": 0.016702735605076968,
+          "observed": 0.02247191011235955
+        },
+        {
+          "bin": 1,
+          "n": 3,
+          "predicted": 0.2724068786905742,
+          "observed": 0.3333333333333333
+        },
+        {
+          "bin": 2,
+          "n": 3,
+          "predicted": 0.5126725246761475,
+          "observed": 0.6666666666666666
+        },
+        {
+          "bin": 3,
+          "n": 2,
+          "predicted": 0.7486786784960605,
+          "observed": 1.0
+        },
+        {
+          "bin": 4,
+          "n": 46,
+          "predicted": 0.9823069737506147,
+          "observed": 1.0
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.05,
+          "tn": 79,
+          "fp": 11,
+          "fn": 0,
+          "tp": 53,
+          "accuracy": 0.9230769230769231,
+          "sensitivity": 1.0,
+          "specificity": 0.8777777777777778,
+          "fnr": 0.0,
+          "precision": 0.828125,
+          "f1": 0.905982905982906
+        },
+        {
+          "threshold": 0.1,
+          "tn": 84,
+          "fp": 6,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9333333333333333,
+          "fnr": 0.018867924528301886,
+          "precision": 0.896551724137931,
+          "f1": 0.9369369369369369
+        },
+        {
+          "threshold": 0.15,
+          "tn": 86,
+          "fp": 4,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9555555555555556,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9285714285714286,
+          "f1": 0.9541284403669725
+        },
+        {
+          "threshold": 0.2,
+          "tn": 87,
+          "fp": 3,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.03773584905660377,
+          "precision": 0.9444444444444444,
+          "f1": 0.9532710280373832
+        },
+        {
+          "threshold": 0.25,
+          "tn": 88,
+          "fp": 2,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 0.9777777777777777,
+          "fnr": 0.03773584905660377,
+          "precision": 0.9622641509433962,
+          "f1": 0.9622641509433962
+        },
+        {
+          "threshold": 0.3,
+          "tn": 89,
+          "fp": 1,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.9790209790209791,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.03773584905660377,
+          "precision": 0.9807692307692307,
+          "f1": 0.9714285714285714
+        },
+        {
+          "threshold": 0.35,
+          "tn": 89,
+          "fp": 1,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.9790209790209791,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.03773584905660377,
+          "precision": 0.9807692307692307,
+          "f1": 0.9714285714285714
+        },
+        {
+          "threshold": 0.4,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.45,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.5,
+          "tn": 89,
+          "fp": 1,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.07547169811320754,
+          "precision": 0.98,
+          "f1": 0.9514563106796117
+        },
+        {
+          "threshold": 0.55,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.6,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.65,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.7,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.75,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.8,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.85,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.9,
+          "tn": 90,
+          "fp": 0,
+          "fn": 10,
+          "tp": 43,
+          "accuracy": 0.9300699300699301,
+          "sensitivity": 0.8113207547169812,
+          "specificity": 1.0,
+          "fnr": 0.18867924528301888,
+          "precision": 1.0,
+          "f1": 0.8958333333333334
+        },
+        {
+          "threshold": 0.95,
+          "tn": 90,
+          "fp": 0,
+          "fn": 13,
+          "tp": 40,
+          "accuracy": 0.9090909090909091,
+          "sensitivity": 0.7547169811320755,
+          "specificity": 1.0,
+          "fnr": 0.24528301886792453,
+          "precision": 1.0,
+          "f1": 0.8602150537634409
+        }
+      ],
+      "noise": {
+        "threshold": 0.5,
+        "tn": 89,
+        "fp": 1,
+        "fn": 5,
+        "tp": 48,
+        "accuracy": 0.958041958041958,
+        "sensitivity": 0.9056603773584906,
+        "specificity": 0.9888888888888889,
+        "fnr": 0.09433962264150944,
+        "precision": 0.9795918367346939,
+        "f1": 0.9411764705882353
+      }
+    },
+    "Random forest": {
+      "roc_auc": 0.9955974842767296,
+      "average_precision": 0.9930364430940768,
+      "brier": 0.031929545454545454,
+      "calibration": [
+        {
+          "bin": 0,
+          "n": 84,
+          "predicted": 0.02541666666666667,
+          "observed": 0.011904761904761904
+        },
+        {
+          "bin": 1,
+          "n": 8,
+          "predicted": 0.25375000000000003,
+          "observed": 0.25
+        },
+        {
+          "bin": 2,
+          "n": 6,
+          "predicted": 0.48249999999999993,
+          "observed": 0.8333333333333334
+        },
+        {
+          "bin": 3,
+          "n": 6,
+          "predicted": 0.7508333333333334,
+          "observed": 1.0
+        },
+        {
+          "bin": 4,
+          "n": 39,
+          "predicted": 0.9764102564102564,
+          "observed": 1.0
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.05,
+          "tn": 67,
+          "fp": 23,
+          "fn": 0,
+          "tp": 53,
+          "accuracy": 0.8391608391608392,
+          "sensitivity": 1.0,
+          "specificity": 0.7444444444444445,
+          "fnr": 0.0,
+          "precision": 0.6973684210526315,
+          "f1": 0.8217054263565892
+        },
+        {
+          "threshold": 0.1,
+          "tn": 78,
+          "fp": 12,
+          "fn": 0,
+          "tp": 53,
+          "accuracy": 0.916083916083916,
+          "sensitivity": 1.0,
+          "specificity": 0.8666666666666667,
+          "fnr": 0.0,
+          "precision": 0.8153846153846154,
+          "f1": 0.8983050847457628
+        },
+        {
+          "threshold": 0.15,
+          "tn": 82,
+          "fp": 8,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9111111111111111,
+          "fnr": 0.018867924528301886,
+          "precision": 0.8666666666666667,
+          "f1": 0.9203539823008849
+        },
+        {
+          "threshold": 0.2,
+          "tn": 83,
+          "fp": 7,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9222222222222223,
+          "fnr": 0.018867924528301886,
+          "precision": 0.8813559322033898,
+          "f1": 0.9285714285714286
+        },
+        {
+          "threshold": 0.25,
+          "tn": 84,
+          "fp": 6,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9333333333333333,
+          "fnr": 0.05660377358490566,
+          "precision": 0.8928571428571429,
+          "f1": 0.9174311926605505
+        },
+        {
+          "threshold": 0.3,
+          "tn": 88,
+          "fp": 2,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9777777777777777,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9615384615384616,
+          "f1": 0.9523809523809523
+        },
+        {
+          "threshold": 0.35,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.4,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.45,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.5,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.55,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.6,
+          "tn": 90,
+          "fp": 0,
+          "fn": 8,
+          "tp": 45,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.8490566037735849,
+          "specificity": 1.0,
+          "fnr": 0.1509433962264151,
+          "precision": 1.0,
+          "f1": 0.9183673469387755
+        },
+        {
+          "threshold": 0.65,
+          "tn": 90,
+          "fp": 0,
+          "fn": 8,
+          "tp": 45,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.8490566037735849,
+          "specificity": 1.0,
+          "fnr": 0.1509433962264151,
+          "precision": 1.0,
+          "f1": 0.9183673469387755
+        },
+        {
+          "threshold": 0.7,
+          "tn": 90,
+          "fp": 0,
+          "fn": 9,
+          "tp": 44,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8301886792452831,
+          "specificity": 1.0,
+          "fnr": 0.16981132075471697,
+          "precision": 1.0,
+          "f1": 0.9072164948453608
+        },
+        {
+          "threshold": 0.75,
+          "tn": 90,
+          "fp": 0,
+          "fn": 10,
+          "tp": 43,
+          "accuracy": 0.9300699300699301,
+          "sensitivity": 0.8113207547169812,
+          "specificity": 1.0,
+          "fnr": 0.18867924528301888,
+          "precision": 1.0,
+          "f1": 0.8958333333333334
+        },
+        {
+          "threshold": 0.8,
+          "tn": 90,
+          "fp": 0,
+          "fn": 14,
+          "tp": 39,
+          "accuracy": 0.9020979020979021,
+          "sensitivity": 0.7358490566037735,
+          "specificity": 1.0,
+          "fnr": 0.2641509433962264,
+          "precision": 1.0,
+          "f1": 0.8478260869565217
+        },
+        {
+          "threshold": 0.85,
+          "tn": 90,
+          "fp": 0,
+          "fn": 15,
+          "tp": 38,
+          "accuracy": 0.8951048951048951,
+          "sensitivity": 0.7169811320754716,
+          "specificity": 1.0,
+          "fnr": 0.2830188679245283,
+          "precision": 1.0,
+          "f1": 0.8351648351648352
+        },
+        {
+          "threshold": 0.9,
+          "tn": 90,
+          "fp": 0,
+          "fn": 17,
+          "tp": 36,
+          "accuracy": 0.8811188811188811,
+          "sensitivity": 0.6792452830188679,
+          "specificity": 1.0,
+          "fnr": 0.32075471698113206,
+          "precision": 1.0,
+          "f1": 0.8089887640449438
+        },
+        {
+          "threshold": 0.95,
+          "tn": 90,
+          "fp": 0,
+          "fn": 20,
+          "tp": 33,
+          "accuracy": 0.8601398601398601,
+          "sensitivity": 0.6226415094339622,
+          "specificity": 1.0,
+          "fnr": 0.37735849056603776,
+          "precision": 1.0,
+          "f1": 0.7674418604651163
+        }
+      ],
+      "noise": {
+        "threshold": 0.5,
+        "tn": 89,
+        "fp": 1,
+        "fn": 4,
+        "tp": 49,
+        "accuracy": 0.965034965034965,
+        "sensitivity": 0.9245283018867925,
+        "specificity": 0.9888888888888889,
+        "fnr": 0.07547169811320754,
+        "precision": 0.98,
+        "f1": 0.9514563106796117
+      }
+    },
+    "Gradient boosting": {
+      "roc_auc": 0.9964360587002097,
+      "average_precision": 0.9952688305188808,
+      "brier": 0.02128693208459622,
+      "calibration": [
+        {
+          "bin": 0,
+          "n": 90,
+          "predicted": 0.0022471999903690555,
+          "observed": 0.011111111111111112
+        },
+        {
+          "bin": 1,
+          "n": 4,
+          "predicted": 0.24499907474608762,
+          "observed": 0.75
+        },
+        {
+          "bin": 2,
+          "n": 1,
+          "predicted": 0.5486810848973189,
+          "observed": 1.0
+        },
+        {
+          "bin": 3,
+          "n": 1,
+          "predicted": 0.7311153337346582,
+          "observed": 1.0
+        },
+        {
+          "bin": 4,
+          "n": 47,
+          "predicted": 0.9936194594144092,
+          "observed": 1.0
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.05,
+          "tn": 88,
+          "fp": 2,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.9790209790209791,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9777777777777777,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9629629629629629,
+          "f1": 0.9719626168224299
+        },
+        {
+          "threshold": 0.1,
+          "tn": 89,
+          "fp": 1,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9811320754716981,
+          "f1": 0.9811320754716981
+        },
+        {
+          "threshold": 0.15,
+          "tn": 89,
+          "fp": 1,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9811320754716981,
+          "f1": 0.9811320754716981
+        },
+        {
+          "threshold": 0.2,
+          "tn": 89,
+          "fp": 1,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9811320754716981,
+          "f1": 0.9811320754716981
+        },
+        {
+          "threshold": 0.25,
+          "tn": 90,
+          "fp": 0,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 1.0,
+          "fnr": 0.03773584905660377,
+          "precision": 1.0,
+          "f1": 0.9807692307692307
+        },
+        {
+          "threshold": 0.3,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.35,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.4,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.45,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.5,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.55,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.6,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.65,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.7,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.75,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.8,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.85,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.9,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.95,
+          "tn": 90,
+          "fp": 0,
+          "fn": 8,
+          "tp": 45,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.8490566037735849,
+          "specificity": 1.0,
+          "fnr": 0.1509433962264151,
+          "precision": 1.0,
+          "f1": 0.9183673469387755
+        }
+      ],
+      "noise": {
+        "threshold": 0.5,
+        "tn": 89,
+        "fp": 1,
+        "fn": 4,
+        "tp": 49,
+        "accuracy": 0.965034965034965,
+        "sensitivity": 0.9245283018867925,
+        "specificity": 0.9888888888888889,
+        "fnr": 0.07547169811320754,
+        "precision": 0.98,
+        "f1": 0.9514563106796117
+      }
+    },
+    "Neural network": {
+      "roc_auc": 0.9570230607966457,
+      "average_precision": 0.9631461449234591,
+      "brier": 0.05770167061893533,
+      "calibration": [
+        {
+          "bin": 0,
+          "n": 92,
+          "predicted": 0.0007495324096847706,
+          "observed": 0.05434782608695652
+        },
+        {
+          "bin": 2,
+          "n": 1,
+          "predicted": 0.47033287675479574,
+          "observed": 1.0
+        },
+        {
+          "bin": 4,
+          "n": 50,
+          "predicted": 0.9996910837783537,
+          "observed": 0.94
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.05,
+          "tn": 86,
+          "fp": 4,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9555555555555556,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9230769230769231,
+          "f1": 0.9142857142857143
+        },
+        {
+          "threshold": 0.1,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.15,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.2,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.25,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.3,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.35,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.4,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.45,
+          "tn": 87,
+          "fp": 3,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.09433962264150944,
+          "precision": 0.9411764705882353,
+          "f1": 0.9230769230769231
+        },
+        {
+          "threshold": 0.5,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.55,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.6,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.65,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.7,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.75,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.8,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.85,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.9,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        },
+        {
+          "threshold": 0.95,
+          "tn": 87,
+          "fp": 3,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.9370629370629371,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.11320754716981132,
+          "precision": 0.94,
+          "f1": 0.912621359223301
+        }
+      ],
+      "noise": {
+        "threshold": 0.5,
+        "tn": 88,
+        "fp": 2,
+        "fn": 6,
+        "tp": 47,
+        "accuracy": 0.9440559440559441,
+        "sensitivity": 0.8867924528301887,
+        "specificity": 0.9777777777777777,
+        "fnr": 0.11320754716981132,
+        "precision": 0.9591836734693877,
+        "f1": 0.9215686274509803
+      }
+    },
+    "XGBoost": {
+      "roc_auc": 0.9939203354297694,
+      "average_precision": 0.993121755908038,
+      "brier": 0.020554423332214355,
+      "calibration": [
+        {
+          "bin": 0,
+          "n": 92,
+          "predicted": 0.00864957645535469,
+          "observed": 0.021739130434782608
+        },
+        {
+          "bin": 1,
+          "n": 2,
+          "predicted": 0.34091639518737793,
+          "observed": 1.0
+        },
+        {
+          "bin": 3,
+          "n": 2,
+          "predicted": 0.6750495433807373,
+          "observed": 1.0
+        },
+        {
+          "bin": 4,
+          "n": 47,
+          "predicted": 0.986377477645874,
+          "observed": 1.0
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.05,
+          "tn": 86,
+          "fp": 4,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9555555555555556,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9285714285714286,
+          "f1": 0.9541284403669725
+        },
+        {
+          "threshold": 0.1,
+          "tn": 88,
+          "fp": 2,
+          "fn": 1,
+          "tp": 52,
+          "accuracy": 0.9790209790209791,
+          "sensitivity": 0.9811320754716981,
+          "specificity": 0.9777777777777777,
+          "fnr": 0.018867924528301886,
+          "precision": 0.9629629629629629,
+          "f1": 0.9719626168224299
+        },
+        {
+          "threshold": 0.15,
+          "tn": 90,
+          "fp": 0,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 1.0,
+          "fnr": 0.03773584905660377,
+          "precision": 1.0,
+          "f1": 0.9807692307692307
+        },
+        {
+          "threshold": 0.2,
+          "tn": 90,
+          "fp": 0,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 1.0,
+          "fnr": 0.03773584905660377,
+          "precision": 1.0,
+          "f1": 0.9807692307692307
+        },
+        {
+          "threshold": 0.25,
+          "tn": 90,
+          "fp": 0,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.986013986013986,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 1.0,
+          "fnr": 0.03773584905660377,
+          "precision": 1.0,
+          "f1": 0.9807692307692307
+        },
+        {
+          "threshold": 0.3,
+          "tn": 90,
+          "fp": 0,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.9790209790209791,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 1.0,
+          "fnr": 0.05660377358490566,
+          "precision": 1.0,
+          "f1": 0.970873786407767
+        },
+        {
+          "threshold": 0.35,
+          "tn": 90,
+          "fp": 0,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.9790209790209791,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 1.0,
+          "fnr": 0.05660377358490566,
+          "precision": 1.0,
+          "f1": 0.970873786407767
+        },
+        {
+          "threshold": 0.4,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.45,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.5,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.55,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.6,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.65,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.7,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.75,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.8,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.85,
+          "tn": 90,
+          "fp": 0,
+          "fn": 8,
+          "tp": 45,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.8490566037735849,
+          "specificity": 1.0,
+          "fnr": 0.1509433962264151,
+          "precision": 1.0,
+          "f1": 0.9183673469387755
+        },
+        {
+          "threshold": 0.9,
+          "tn": 90,
+          "fp": 0,
+          "fn": 8,
+          "tp": 45,
+          "accuracy": 0.9440559440559441,
+          "sensitivity": 0.8490566037735849,
+          "specificity": 1.0,
+          "fnr": 0.1509433962264151,
+          "precision": 1.0,
+          "f1": 0.9183673469387755
+        },
+        {
+          "threshold": 0.95,
+          "tn": 90,
+          "fp": 0,
+          "fn": 10,
+          "tp": 43,
+          "accuracy": 0.9300699300699301,
+          "sensitivity": 0.8113207547169812,
+          "specificity": 1.0,
+          "fnr": 0.18867924528301888,
+          "precision": 1.0,
+          "f1": 0.8958333333333334
+        }
+      ],
+      "noise": {
+        "threshold": 0.5,
+        "tn": 89,
+        "fp": 1,
+        "fn": 3,
+        "tp": 50,
+        "accuracy": 0.972027972027972,
+        "sensitivity": 0.9433962264150944,
+        "specificity": 0.9888888888888889,
+        "fnr": 0.05660377358490566,
+        "precision": 0.9803921568627451,
+        "f1": 0.9615384615384616
+      }
+    },
+    "PyTorch": {
+      "roc_auc": 0.9930817610062893,
+      "average_precision": 0.9907392739457372,
+      "brier": 0.02605191059410572,
+      "calibration": [
+        {
+          "bin": 0,
+          "n": 92,
+          "predicted": 0.011755162850022316,
+          "observed": 0.03260869565217391
+        },
+        {
+          "bin": 1,
+          "n": 2,
+          "predicted": 0.3044589161872864,
+          "observed": 0.5
+        },
+        {
+          "bin": 2,
+          "n": 1,
+          "predicted": 0.44203948974609375,
+          "observed": 1.0
+        },
+        {
+          "bin": 4,
+          "n": 48,
+          "predicted": 0.9875490069389343,
+          "observed": 1.0
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.05,
+          "tn": 81,
+          "fp": 9,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.9230769230769231,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 0.9,
+          "fnr": 0.03773584905660377,
+          "precision": 0.85,
+          "f1": 0.9026548672566371
+        },
+        {
+          "threshold": 0.1,
+          "tn": 86,
+          "fp": 4,
+          "fn": 2,
+          "tp": 51,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.9622641509433962,
+          "specificity": 0.9555555555555556,
+          "fnr": 0.03773584905660377,
+          "precision": 0.9272727272727272,
+          "f1": 0.9444444444444444
+        },
+        {
+          "threshold": 0.15,
+          "tn": 87,
+          "fp": 3,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9666666666666667,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9433962264150944,
+          "f1": 0.9433962264150944
+        },
+        {
+          "threshold": 0.2,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.25,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.3,
+          "tn": 89,
+          "fp": 1,
+          "fn": 3,
+          "tp": 50,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9433962264150944,
+          "specificity": 0.9888888888888889,
+          "fnr": 0.05660377358490566,
+          "precision": 0.9803921568627451,
+          "f1": 0.9615384615384616
+        },
+        {
+          "threshold": 0.35,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.4,
+          "tn": 90,
+          "fp": 0,
+          "fn": 4,
+          "tp": 49,
+          "accuracy": 0.972027972027972,
+          "sensitivity": 0.9245283018867925,
+          "specificity": 1.0,
+          "fnr": 0.07547169811320754,
+          "precision": 1.0,
+          "f1": 0.9607843137254902
+        },
+        {
+          "threshold": 0.45,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.5,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.55,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.6,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.65,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.7,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.75,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.8,
+          "tn": 90,
+          "fp": 0,
+          "fn": 5,
+          "tp": 48,
+          "accuracy": 0.965034965034965,
+          "sensitivity": 0.9056603773584906,
+          "specificity": 1.0,
+          "fnr": 0.09433962264150944,
+          "precision": 1.0,
+          "f1": 0.9504950495049505
+        },
+        {
+          "threshold": 0.85,
+          "tn": 90,
+          "fp": 0,
+          "fn": 6,
+          "tp": 47,
+          "accuracy": 0.958041958041958,
+          "sensitivity": 0.8867924528301887,
+          "specificity": 1.0,
+          "fnr": 0.11320754716981132,
+          "precision": 1.0,
+          "f1": 0.94
+        },
+        {
+          "threshold": 0.9,
+          "tn": 90,
+          "fp": 0,
+          "fn": 7,
+          "tp": 46,
+          "accuracy": 0.951048951048951,
+          "sensitivity": 0.8679245283018868,
+          "specificity": 1.0,
+          "fnr": 0.1320754716981132,
+          "precision": 1.0,
+          "f1": 0.9292929292929293
+        },
+        {
+          "threshold": 0.95,
+          "tn": 90,
+          "fp": 0,
+          "fn": 10,
+          "tp": 43,
+          "accuracy": 0.9300699300699301,
+          "sensitivity": 0.8113207547169812,
+          "specificity": 1.0,
+          "fnr": 0.18867924528301888,
+          "precision": 1.0,
+          "f1": 0.8958333333333334
+        }
+      ],
+      "noise": {
+        "threshold": 0.5,
+        "tn": 90,
+        "fp": 0,
+        "fn": 5,
+        "tp": 48,
+        "accuracy": 0.965034965034965,
+        "sensitivity": 0.9056603773584906,
+        "specificity": 1.0,
+        "fnr": 0.09433962264150944,
+        "precision": 1.0,
+        "f1": 0.9504950495049505
+      }
+    }
+  }
+};
+const d=data.diabetes,c=data.classification, el=id=>document.getElementById(id), f=x=>x.toFixed(2), pct=x=>(100*x).toFixed(1)+'%';
+const table=(heads,rows)=>'<table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const cards=items=>'<div class="grid">'+items.map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')+'</div>';
+el('stress').innerHTML=table(['Inputs','MAE','95% bootstrap CI','90% interval coverage'],Object.entries({'Complete':d.clean,...d.stress}).map(([k,v])=>[k,f(v.mae),v.ci95.map(f).join(' – '),pct(v.coverage)]));
+el('disparity').innerHTML=table(['Group','Count','MAE','95% CI','Coverage'],Object.entries({...d.groups,...d.intersections}).map(([k,v])=>[k,v.n,f(v.mae),v.ci95.map(f).join(' – '),pct(v.coverage)]));
+el('importance').innerHTML=table(['Feature','Contribution','Magnitude'],Object.entries(d.explanation.mean_abs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,f(v),'<progress aria-label="'+k+'" max="35" value="'+v+'"></progress>']));
+el('model').innerHTML=Object.keys(c).map(k=>'<option>'+k+'</option>').join('');
+function update(){
+ const r=d.review.find(v=>v.pattern===el('pattern').value&&v.pct===parseInt(el('pct').value));
+ el('work').innerHTML=cards([['Sent for review',r.reviewed],['Scored',r.scored],['MAE if all imputed',f(r.mae_all)],['MAE retained only',f(r.mae_retained)]])+table(['Group','Review rate'],Object.entries(r.rates).map(([k,v])=>[k,pct(v)]));
+ const m=c[el('model').value],i=+el('cut').value,t=m.thresholds[i];
+ el('value').textContent=f(t.threshold);
+ el('counts').innerHTML=cards([['Missed positives',t.fn],['False alarms',t.fp],['True positives',t.tp],['True negatives',t.tn]])+table(['Accuracy','Sensitivity','Specificity','Precision','F1','Miss rate'],[[t.accuracy,t.sensitivity,t.specificity,t.precision,t.f1,t.fnr].map(pct)]);
+ el('models').innerHTML=table(['Model','ROC AUC','AP','Brier','Misses at 0.50','Noisy misses at 0.50'],Object.entries(c).map(([n,v])=>[n,...[v.roc_auc,v.average_precision,v.brier].map(x=>x.toFixed(3)),v.thresholds[9].fn,v.noise.fn]));
+ el('cal').innerHTML=table(['Probability bin','Count','Mean prediction','Observed positive'],m.calibration.map(v=>[v.bin*20+'–'+(v.bin+1)*20+'%',v.n,pct(v.predicted),pct(v.observed)]));
+}
+['model','cut','pct','pattern'].forEach(k=>el(k).oninput=update); update();
+el('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+</script></html>
